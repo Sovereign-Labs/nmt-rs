@@ -134,6 +134,9 @@ where
     ///
     /// Completeness is only computed once the proof has been verified. On success, [`Self::start_idx`] and
     /// [`Self::end_idx`] are the verified bounds of the range. Absence proofs and empty ranges are rejected.
+    ///
+    /// When the tree ignores the max namespace, a range in the max namespace is rejected as well: its
+    /// completeness can't be proven. Use [`Self::verify_range`] to prove the inclusion of such leaves.
     pub fn verify_range_completeness(
         &self,
         root: &NamespacedHash<NS_ID_SIZE>,
@@ -159,6 +162,13 @@ where
         // An empty range only verifies against the empty root, where the start index is not bound by the proof
         if raw_leaves.is_empty() {
             return Err(RangeProofError::NoLeavesProvided);
+        }
+        // A sibling covering both ordinary and max namespace leaves reports an ordinary namespace as its max,
+        // so it can't show that no max namespace leaf lies to the left of the range
+        if hasher.ignores_max_ns() && leaf_namespace == NamespaceId::MAX_ID {
+            return Err(RangeProofError::MalformedProof(
+                "completeness of the max namespace cannot be proven when the max namespace is ignored",
+            ));
         }
         self.verify_range_with_hasher(root, raw_leaves, leaf_namespace, hasher)?;
         Ok(check_proof_completeness(

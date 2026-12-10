@@ -440,7 +440,8 @@ pub enum RangeProofType {
 /// Whether a verified range of leaves from a single namespace is complete on each side, i.e. whether the proof shows
 /// that no leaf of that namespace exists in the tree to the left or to the right of the range.
 ///
-/// Returned by [`NamespaceProof::verify_range_completeness`].
+/// Returned by [`NamespaceProof::verify_range_completeness`], which doesn't report the completeness of a range in
+/// the max namespace when the tree ignores the max namespace.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct RangeCompleteness {
     /// No leaf of the namespace lies to the left of the range.
@@ -448,8 +449,8 @@ pub struct RangeCompleteness {
     /// No leaf of the namespace lies to the right of the range.
     ///
     /// When the tree ignores the max namespace, a right sibling made only of max namespace leaves counts as
-    /// complete (unless the range itself is in the max namespace). For a Celestia EDS row, this means that no
-    /// more leaves of the namespace exist in this row, not that the namespace ends in the block.
+    /// complete. For a Celestia EDS row, this means that no more leaves of the namespace exist in this row,
+    /// not that the namespace ends in the block.
     pub right: bool,
 }
 
@@ -919,8 +920,6 @@ mod tests {
             // max namespace leaves to the right of the range are ignored
             (&[1, 2, 2, max, max, max], 1..3, 2, true, true),
             (&[1, 2, 2, 2, max, max], 1..3, 2, true, false),
-            (&[1, 2, 2, max, max, max], 3..4, max, true, false),
-            (&[1, 2, 2, max, max, max], 3..6, max, true, true),
         ];
         for (ns_ids, range, namespace, left, right) in cases {
             assert_eq!(
@@ -932,6 +931,90 @@ mod tests {
                 "ns_ids: {ns_ids:?}, range: {range:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_range_completeness_rejects_max_namespace_when_ignored() {
+        let max = u64::MAX;
+        let namespace = ns_id_from_u64(max);
+
+        // The left sibling of 2..4 covers a leaf of namespace 1 and a leaf of the max namespace. Since the max
+        // namespace is ignored, its namespace range is 1..=1, which hides the max namespace leaf at index 1.
+        let mut tree = tree_from_namespace_ids::<8>([1, max, max, max]);
+        let (leaves, proof) = tree.get_range_with_proof(2..4);
+        assert_eq!(
+            proof.rightmost_left_sibling().unwrap().max_namespace(),
+            ns_id_from_u64(1)
+        );
+        proof
+            .verify_range(&tree.root(), &leaves, namespace)
+            .unwrap();
+        assert!(matches!(
+            proof.verify_range_completeness(&tree.root(), &leaves, namespace),
+            Err(RangeProofError::MalformedProof(_))
+        ));
+
+        // The max namespace is rejected whatever the shape of the tree
+        for (ns_ids, range) in [
+            (&[1, 2, 2, max, max, max][..], 3..4),
+            (&[1, 2, 2, max, max, max][..], 3..6),
+            (&[max, max][..], 0..2),
+        ] {
+            assert!(
+                matches!(
+                    range_completeness(ns_ids, range.clone(), max),
+                    Err(RangeProofError::MalformedProof(_))
+                ),
+                "ns_ids: {ns_ids:?}, range: {range:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_range_completeness_of_max_namespace_when_not_ignored() {
+        let max = u64::MAX;
+        let namespace = ns_id_from_u64(max);
+        let mut tree = NamespaceMerkleTree::<
+            MemDb<NamespacedHash<8>>,
+            NamespacedSha2Hasher<8>,
+            8,
+        >::with_hasher(NamespacedSha2Hasher::with_ignore_max_ns(false));
+        for (i, ns_id) in [1, max, max, max].into_iter().enumerate() {
+            let data = format!("leaf_{i}");
+            tree.push_leaf(data.as_bytes(), ns_id_from_u64(ns_id))
+                .unwrap();
+        }
+        let root = tree.root();
+
+        // (proven range, left complete, right complete)
+        for (range, left, right) in [(2..4, false, true), (1..4, true, true), (1..3, true, false)] {
+            let (leaves, proof) = tree.get_range_with_proof(range.clone());
+            assert_eq!(
+                proof.verify_range_completeness(&root, &leaves, namespace),
+                Ok(RangeCompleteness { left, right }),
+                "range: {range:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_range_completeness_rejects_flipped_ignore_max_ns() {
+        let max = u64::MAX;
+        let namespace = ns_id_from_u64(max);
+        let mut tree = tree_from_namespace_ids::<8>([1, max, max, max]);
+        let root = tree.root();
+
+        // Claiming that the tree does not ignore the max namespace doesn't get around the rejection:
+        // the recomputed root then covers the max namespace, which the real root does not.
+        let (leaves, mut proof) = tree.get_range_with_proof(2..4);
+        let NamespaceProof::PresenceProof { ignore_max_ns, .. } = &mut proof else {
+            unreachable!();
+        };
+        *ignore_max_ns = false;
+        assert_eq!(
+            proof.verify_range_completeness(&root, &leaves, namespace),
+            Err(RangeProofError::InvalidRoot)
+        );
     }
 
     #[test]
