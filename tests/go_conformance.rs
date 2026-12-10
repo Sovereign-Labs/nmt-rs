@@ -226,7 +226,7 @@ fn go_malformed() {
                 let mut tree = tree(&case["leaves_hex"], true);
                 assert!(catch_unwind(AssertUnwindSafe(|| tree.build_range_proof(0..end))).is_err());
             }
-            // Covered by the ignored `go_rejects_*` tests below
+            // Covered by the ignored tests below
             "invalid-leaf-length" | "invalid-node-namespace-order" => {}
             // nmt-rs has no subroot paths API
             "invalid-subroot-path" => {}
@@ -257,10 +257,11 @@ fn go_rejects_hash_with_min_namespace_above_max() {
     }
 }
 
-// TODO: Go returns an error for leaves shorter than the namespace, nmt-rs panics
+// TODO: Go returns an error for leaves shorter than the namespace, nmt-rs panics.
+// Only checks for no panic: nmt-rs has no fallible leaf hashing API to assert a rejection through.
 #[test]
 #[ignore = "nmt-rs diverges from Go: MerkleHash::hash_leaf panics on leaves shorter than the namespace"]
-fn go_rejects_leaf_shorter_than_namespace() {
+fn hash_leaf_does_not_panic_on_leaf_shorter_than_namespace() {
     let fixture = fixture("malformed.json");
     let case = fixture["cases"]
         .as_array()
