@@ -32,7 +32,6 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          components: clippy
           rustflags: -D warnings
           cache: false
       - name: Run sccache-cache
