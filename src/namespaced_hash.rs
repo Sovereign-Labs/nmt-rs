@@ -520,8 +520,10 @@ mod tests {
         assert!(NamespaceId::<29>::default().is_reserved_on_celestia());
         assert!(NamespaceId::<29>::MAX_RESERVED_ID_ON_CELESTIA.is_reserved_on_celestia());
 
+        // MAX_RESERVED_ID_ON_CELESTIA is 0x00..00FF, so the first unreserved ID is 0x00..0100
         let mut first_unreserved = NamespaceId::<29>::MAX_RESERVED_ID_ON_CELESTIA;
         first_unreserved.0[27] = 1;
+        first_unreserved.0[28] = 0;
         assert!(!first_unreserved.is_reserved_on_celestia());
         assert!(!NamespaceId::<29>::max_id().is_reserved_on_celestia());
     }

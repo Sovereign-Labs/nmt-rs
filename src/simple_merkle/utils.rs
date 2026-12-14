@@ -49,8 +49,9 @@ mod tests {
     fn test_compute_tree_size() {
         // A proof for the last leaf of a full tree has no right siblings
         assert_eq!(compute_tree_size(0, 7), Ok(8));
-        // Leaf 4 of an 8 leaf tree has a single right sibling subtree, covering leaves 5..8
+        // Leaf 4 of an 8 leaf tree has two right siblings: leaf 5 and the subtree of leaves 6..8
         assert_eq!(compute_tree_size(2, 4), Ok(8));
+        // Leaf 4 with only leaf 5 as a right sibling is in a 6 leaf tree
         assert_eq!(compute_tree_size(1, 4), Ok(6));
     }
 
