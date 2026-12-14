@@ -22,9 +22,9 @@ mod maybestd {
     #[cfg(all(not(feature = "std"), feature = "serde"))]
     pub use alloc::{format, string};
     #[cfg(not(feature = "std"))]
-    pub use core::{cmp, fmt, hash, marker, mem, ops};
+    pub use core::{cmp, fmt, marker, mem, ops};
     #[cfg(feature = "std")]
-    pub use std::{boxed, cmp, fmt, hash, marker, mem, ops, vec};
+    pub use std::{boxed, cmp, fmt, marker, mem, ops, vec};
     #[cfg(all(feature = "std", feature = "serde"))]
     pub use std::{format, string};
 }
@@ -46,7 +46,6 @@ pub use namespaced_hash::*;
 mod tendermint_hash;
 pub use tendermint_hash::*;
 
-// pub mod db;
 pub mod nmt_proof;
 pub mod simple_merkle;
 

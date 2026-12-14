@@ -2,7 +2,7 @@ use super::db::LeafWithHash;
 use super::error::RangeProofError;
 use super::proof::Proof;
 use super::utils::{compute_num_left_siblings, compute_tree_size};
-use crate::maybestd::{boxed::Box, fmt::Debug, hash::Hash, mem, ops::Range, vec::Vec};
+use crate::maybestd::{boxed::Box, fmt::Debug, mem, ops::Range, vec::Vec};
 
 /// Manually implement the method we need from #[feature(slice_take)] to
 /// allow building with stable;
@@ -75,84 +75,37 @@ impl<M: MerkleHash + Default> Default for MerkleTree<M> {
 
 /// A trait for hashing data into a merkle tree
 pub trait MerkleHash {
-    // --- no-std
     /// The output of this hasher.
-    #[cfg(all(not(feature = "serde"), not(feature = "borsh"), not(feature = "std")))]
-    type Output: Debug + PartialEq + Eq + Clone + Default + Hash;
+    #[cfg(all(not(feature = "serde"), not(feature = "borsh")))]
+    type Output: Debug + PartialEq + Eq + Clone + Default;
 
     /// The output of this hasher.
-    #[cfg(all(feature = "serde", not(feature = "borsh"), not(feature = "std")))]
+    #[cfg(all(feature = "serde", not(feature = "borsh")))]
     type Output: Debug
         + PartialEq
         + Eq
         + Clone
         + Default
-        + Hash
         + serde::Serialize
         + serde::de::DeserializeOwned;
 
     /// The output of this hasher.
-    #[cfg(all(feature = "borsh", not(feature = "serde"), not(feature = "std")))]
+    #[cfg(all(feature = "borsh", not(feature = "serde")))]
     type Output: Debug
         + PartialEq
         + Eq
         + Clone
         + Default
-        + Hash
         + borsh::BorshSerialize
         + borsh::BorshDeserialize;
 
     /// The output of this hasher.
-    #[cfg(all(feature = "borsh", feature = "serde", not(feature = "std")))]
+    #[cfg(all(feature = "borsh", feature = "serde"))]
     type Output: Debug
         + PartialEq
         + Eq
         + Clone
         + Default
-        + Hash
-        + borsh::BorshSerialize
-        + borsh::BorshDeserialize
-        + serde::Serialize
-        + serde::de::DeserializeOwned;
-
-    // --- std
-    /// The output of this hasher.
-    #[cfg(all(not(feature = "serde"), not(feature = "borsh"), feature = "std"))]
-    type Output: Debug + PartialEq + Eq + Clone + Default + Hash + Ord;
-
-    /// The output of this hasher.
-    #[cfg(all(feature = "serde", not(feature = "borsh"), feature = "std"))]
-    type Output: Debug
-        + PartialEq
-        + Eq
-        + Clone
-        + Default
-        + Hash
-        + Ord
-        + serde::Serialize
-        + serde::de::DeserializeOwned;
-
-    /// The output of this hasher.
-    #[cfg(all(not(feature = "serde"), feature = "borsh", feature = "std"))]
-    type Output: Debug
-        + PartialEq
-        + Eq
-        + Clone
-        + Default
-        + Hash
-        + Ord
-        + borsh::BorshSerialize
-        + borsh::BorshDeserialize;
-
-    /// The output of this hasher.
-    #[cfg(all(feature = "serde", feature = "borsh", feature = "std"))]
-    type Output: Debug
-        + PartialEq
-        + Eq
-        + Clone
-        + Default
-        + Hash
-        + Ord
         + serde::Serialize
         + serde::de::DeserializeOwned
         + borsh::BorshSerialize
