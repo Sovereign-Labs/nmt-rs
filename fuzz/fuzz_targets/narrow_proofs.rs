@@ -2,10 +2,7 @@
 
 use libfuzzer_sys::{arbitrary, arbitrary::Unstructured, fuzz_target};
 use nmt_rs::NamespaceMerkleHasher;
-use nmt_rs_fuzz::{
-    inner, malformed_proof, namespace, namespaced_hash, raw_leaves, subrange, Hasher, NsProof,
-    TreeCase,
-};
+use nmt_rs_fuzz::{inner, malformed_proof, namespaced_hash, subrange, Hasher, NsProof, TreeCase};
 
 /// Narrowing an honest proof must give the proof the tree builds for the narrower range.
 fn honest(input: &mut Unstructured<'_>) -> arbitrary::Result<()> {
@@ -114,13 +111,42 @@ fn honest(input: &mut Unstructured<'_>) -> arbitrary::Result<()> {
     Ok(())
 }
 
-/// Narrowing an arbitrary proof may fail, but must not panic.
+/// Narrowing an honest proof with tampered siblings or range may fail, but must not panic.
+fn tampered(input: &mut Unstructured<'_>) -> arbitrary::Result<()> {
+    let mut case = TreeCase::arbitrary(input, 64)?;
+    if case.leaves.is_empty() {
+        return Ok(());
+    }
+    let range = subrange(input, 0..case.leaves.len())?;
+    let narrowed_range = subrange(input, range.clone())?;
+    let leaf_hashes = case.leaf_hashes();
+    let mut proof = case.tree.build_range_proof(range.clone());
+    match input.int_in_range(0..=3u8)? {
+        0 if !proof.siblings.is_empty() => {
+            let index = input.choose_index(proof.siblings.len())?;
+            proof.siblings[index] = namespaced_hash(input)?;
+        }
+        1 => {
+            let len = input.int_in_range(0..=proof.siblings.len())?;
+            proof.siblings.truncate(len);
+        }
+        2 => proof.siblings.push(namespaced_hash(input)?),
+        // Narrowing is logarithmic in the claimed range, so any range is cheap
+        3 => proof.range = input.arbitrary()?..input.arbitrary()?,
+        _ => return Ok(()),
+    }
+    let _ = proof.narrow_range_with_hasher(
+        &leaf_hashes[range.start..narrowed_range.start],
+        &leaf_hashes[narrowed_range.end..range.end],
+        case.hasher(),
+    );
+    Ok(())
+}
+
+/// Narrowing an arbitrary proof may fail, but must not panic. `malformed_proofs` also narrows
+/// arbitrary proofs with raw leaves; this narrows them with arbitrary leaf hashes.
 fn malformed(input: &mut Unstructured<'_>) -> arbitrary::Result<()> {
     let proof = malformed_proof(input)?;
-    let left = raw_leaves(input, 40)?;
-    let right = raw_leaves(input, 40)?;
-    let _ = proof.narrow_range(&left, &right, namespace(input)?);
-
     let mut left = Vec::new();
     for _ in 0..input.int_in_range(0..=40usize)? {
         left.push(namespaced_hash(input)?);
@@ -135,10 +161,10 @@ fn malformed(input: &mut Unstructured<'_>) -> arbitrary::Result<()> {
 }
 
 fn check(input: &mut Unstructured<'_>) -> arbitrary::Result<()> {
-    if input.arbitrary()? {
-        honest(input)
-    } else {
-        malformed(input)
+    match input.int_in_range(0..=2u8)? {
+        0 => honest(input),
+        1 => tampered(input),
+        _ => malformed(input),
     }
 }
 

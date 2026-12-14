@@ -66,10 +66,3 @@ path = "fuzz_targets/deserialize_proofs.rs"
 test = false
 doc = false
 bench = false
-
-[[bin]]
-name = "narrow_range"
-path = "fuzz_targets/narrow_range.rs"
-test = false
-doc = false
-bench = false
