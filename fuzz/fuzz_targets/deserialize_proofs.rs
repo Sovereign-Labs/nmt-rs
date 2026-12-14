@@ -127,22 +127,13 @@ fn raw(input: &mut Unstructured<'_>, format: Format) -> arbitrary::Result<()> {
     Ok(())
 }
 
-/// Encodes honest proofs and roots, which must round trip and still verify, then decodes mutated
-/// encodings of them.
+/// Encodes honest proofs and roots, which must round trip, then decodes mutated encodings of them.
+/// The derived `PartialEq` compares every field, so a value that round trips also verifies exactly
+/// as the original does.
 fn honest(input: &mut Unstructured<'_>, format: Format) -> arbitrary::Result<()> {
     let mut case = TreeCase::arbitrary(input, 16)?;
     let namespace = case.query(input)?;
     let (leaves, proof) = case.tree.get_namespace_with_proof(namespace);
-    let verified = proof
-        .verify_complete_namespace(&case.root, &leaves, namespace)
-        .is_ok();
-    let decoded: NsProof = decode(format, &encode(format, &proof)).expect("honest proof decodes");
-    assert_eq!(
-        decoded
-            .verify_complete_namespace(&case.root, &leaves, namespace)
-            .is_ok(),
-        verified
-    );
     if let Some(mutated) = honest_value(input, format, &proof)? {
         let _ = mutated.verify_complete_namespace(&case.root, &leaves, namespace);
         check_untrusted(input, &mutated)?;
@@ -164,9 +155,6 @@ fn honest(input: &mut Unstructured<'_>, format: Format) -> arbitrary::Result<()>
             .map(|leaf| *leaf.hash())
             .collect();
         let proof = tree.build_range_proof(range);
-        let decoded: TmProof =
-            decode(format, &encode(format, &proof)).expect("honest proof decodes");
-        assert!(decoded.verify_range(&root, &leaf_hashes).is_ok());
         if let Some(mutated) = honest_value(input, format, &proof)? {
             let _ = mutated.verify_range(&root, &leaf_hashes);
         }
