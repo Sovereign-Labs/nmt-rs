@@ -1,3 +1,13 @@
+> [!IMPORTANT]
+> **This repository has moved to [celestiaorg/lumina](https://github.com/celestiaorg/lumina) and is archived.**
+>
+> - New location: <https://github.com/celestiaorg/lumina/tree/main/nmt-rs>
+> - Open issues and pull requests in <https://github.com/celestiaorg/lumina>, not here.
+> - The crate is still published as [`nmt-rs`](https://crates.io/crates/nmt-rs) on crates.io; no dependency changes are needed.
+> - The full git history was kept in the move ([celestiaorg/lumina#1206](https://github.com/celestiaorg/lumina/pull/1206)).
+>
+> The rest of this README describes the last version developed in this repository and is no longer updated.
+
 [![Crates.io](https://img.shields.io/crates/v/nmt-rs.svg)](https://crates.io/crates/nmt-rs)
 [![docs.rs](https://img.shields.io/docsrs/nmt-rs)](https://docs.rs/nmt-rs)
 [![License](https://img.shields.io/crates/l/nmt-rs.svg)](https://github.com/Sovereign-Labs/nmt-rs#license)
