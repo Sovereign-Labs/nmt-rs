@@ -1,12 +1,17 @@
+[![Crates.io](https://img.shields.io/crates/v/nmt-rs.svg)](https://crates.io/crates/nmt-rs)
+[![docs.rs](https://img.shields.io/docsrs/nmt-rs)](https://docs.rs/nmt-rs)
+[![License](https://img.shields.io/crates/l/nmt-rs.svg)](https://github.com/Sovereign-Labs/nmt-rs#license)
+[![CI](https://github.com/Sovereign-Labs/nmt-rs/actions/workflows/rust.yml/badge.svg?branch=master)](https://github.com/Sovereign-Labs/nmt-rs/actions/workflows/rust.yml)
 [![codecov](https://codecov.io/gh/Sovereign-Labs/nmt-rs/branch/master/graph/badge.svg?token=Q8U6SLAZOT)](https://codecov.io/gh/Sovereign-Labs/nmt-rs)
 
 # NMT
 
 An implementation of a namespaced merkle tree in Rust.
 
-## Warning
+## Used by
 
-This code has not been audited, and may contain critical vulnerabilities. Do not attempt to use in production.
+- [Lumina](https://github.com/celestiaorg/lumina): Rust implementation of a Celestia node (`celestia-types`, `celestia-rpc`)
+- [Sovereign SDK](https://github.com/Sovereign-Labs/sovereign-sdk): framework for building rollups
 
 ## Functionality
 

@@ -22,25 +22,18 @@ mod maybestd {
     #[cfg(all(not(feature = "std"), feature = "serde"))]
     pub use alloc::{format, string};
     #[cfg(not(feature = "std"))]
-    pub use core::{cmp, fmt, hash, marker, mem, ops};
+    pub use core::{cmp, fmt, marker, mem, ops};
     #[cfg(feature = "std")]
-    pub use std::{boxed, cmp, fmt, hash, marker, mem, ops, vec};
+    pub use std::{boxed, cmp, fmt, marker, mem, ops, vec};
     #[cfg(all(feature = "std", feature = "serde"))]
     pub use std::{format, string};
-
-    pub mod hash_or_btree_map {
-        #[cfg(not(feature = "std"))]
-        pub use alloc::collections::btree_map::BTreeMap as Map;
-        #[cfg(feature = "std")]
-        pub use std::collections::hash_map::HashMap as Map;
-    }
 }
 
 use crate::maybestd::{ops::Range, vec::Vec};
 
 pub use nmt_proof::NamespaceProof;
 use simple_merkle::{
-    db::{LeafWithHash, MemDb, PreimageDb},
+    db::LeafWithHash,
     error::RangeProofError,
     proof::Proof,
     tree::{MerkleHash, MerkleTree},
@@ -53,17 +46,13 @@ pub use namespaced_hash::*;
 mod tendermint_hash;
 pub use tendermint_hash::*;
 
-// pub mod db;
 pub mod nmt_proof;
 pub mod simple_merkle;
 
 const CELESTIA_NS_ID_SIZE: usize = 29;
 /// A namespaced merkle tree as used in Celestia. Uses a sha256 hasher and 29 byte namespace IDs.
-pub type CelestiaNmt = NamespaceMerkleTree<
-    MemDb<NamespacedHash<CELESTIA_NS_ID_SIZE>>,
-    NamespacedSha2Hasher<CELESTIA_NS_ID_SIZE>,
-    CELESTIA_NS_ID_SIZE,
->;
+pub type CelestiaNmt =
+    NamespaceMerkleTree<NamespacedSha2Hasher<CELESTIA_NS_ID_SIZE>, CELESTIA_NS_ID_SIZE>;
 
 /// Checks, for each side of a range, whether the proof shows that no leaf of the range's boundary namespace lies
 /// beyond it. Must only be called after the range proof has been verified: verification ensures `siblings`
@@ -83,16 +72,15 @@ fn check_proof_completeness<const NS_ID_SIZE: usize>(
 }
 
 /// A namespaced merkle tree, implemented as a wrapper around a simple merkle tree.
-pub struct NamespaceMerkleTree<Db, M: MerkleHash, const NS_ID_SIZE: usize> {
+pub struct NamespaceMerkleTree<M: MerkleHash, const NS_ID_SIZE: usize> {
     /// Each namespace in the tree with the index of its first leaf, in namespace order.
     namespace_starts: Vec<(NamespaceId<NS_ID_SIZE>, usize)>,
     highest_ns: NamespaceId<NS_ID_SIZE>,
-    inner: MerkleTree<Db, M>,
+    inner: MerkleTree<M>,
 }
 
-impl<Db, M, const NS_ID_SIZE: usize> NamespaceMerkleTree<Db, M, NS_ID_SIZE>
+impl<M, const NS_ID_SIZE: usize> NamespaceMerkleTree<M, NS_ID_SIZE>
 where
-    Db: PreimageDb<M::Output>,
     M: NamespaceMerkleHasher<NS_ID_SIZE, Output = NamespacedHash<NS_ID_SIZE>> + Default,
 {
     /// Creates a new tree with the default hasher
@@ -101,9 +89,8 @@ where
     }
 }
 
-impl<Db, M, const NS_ID_SIZE: usize> NamespaceMerkleTree<Db, M, NS_ID_SIZE>
+impl<M, const NS_ID_SIZE: usize> NamespaceMerkleTree<M, NS_ID_SIZE>
 where
-    Db: PreimageDb<M::Output>,
     M: NamespaceMerkleHasher<NS_ID_SIZE, Output = NamespacedHash<NS_ID_SIZE>>,
 {
     /// Creates a new nmt with the provided hasher
@@ -111,7 +98,7 @@ where
         Self {
             namespace_starts: Default::default(),
             highest_ns: NamespaceId([0u8; NS_ID_SIZE]),
-            inner: MerkleTree::<Db, M>::with_hasher(hasher),
+            inner: MerkleTree::<M>::with_hasher(hasher),
         }
     }
 
@@ -411,9 +398,8 @@ where
     }
 }
 
-impl<Db, M, const NS_ID_SIZE: usize> Default for NamespaceMerkleTree<Db, M, NS_ID_SIZE>
+impl<M, const NS_ID_SIZE: usize> Default for NamespaceMerkleTree<M, NS_ID_SIZE>
 where
-    Db: PreimageDb<M::Output>,
     M: MerkleHash + Default,
 {
     fn default() -> Self {
@@ -464,17 +450,13 @@ mod tests {
     use crate::{
         namespaced_hash::{NamespaceId, NamespacedSha2Hasher},
         nmt_proof::NamespaceProof,
-        simple_merkle::db::MemDb,
         simple_merkle::proof::Proof,
         NamespaceMerkleTree, NamespacedHash, RangeCompleteness, RangeProofType,
         CELESTIA_NS_ID_SIZE,
     };
 
-    type DefaultNmt<const NS_ID_SIZE: usize> = NamespaceMerkleTree<
-        MemDb<NamespacedHash<NS_ID_SIZE>>,
-        NamespacedSha2Hasher<NS_ID_SIZE>,
-        NS_ID_SIZE,
-    >;
+    type DefaultNmt<const NS_ID_SIZE: usize> =
+        NamespaceMerkleTree<NamespacedSha2Hasher<NS_ID_SIZE>, NS_ID_SIZE>;
 
     fn ns_id_from_u64<const NS_ID_SIZE: usize>(val: u64) -> NamespaceId<NS_ID_SIZE> {
         // make sure the namespace id can hold the provided value
@@ -578,6 +560,138 @@ mod tests {
                 NamespaceProof::AbsenceProof { leaf: None, .. }
             ));
         }
+    }
+
+    #[test]
+    fn test_absence_proof_rejected_for_other_namespaces() {
+        let mut tree = tree_from_namespace_ids::<8>(&[1, 2, 3, 4, 6, 7, 8, 9]);
+        let root = tree.root();
+        // A valid absence proof for namespace 5, built around the leaf of namespace 6
+        let proof = tree.get_namespace_proof(ns_id_from_u64(5));
+        let no_leaves: &[&[u8]] = &[];
+
+        // A present namespace preceding the leaf is caught by the rightmost left sibling
+        assert_eq!(
+            proof.verify_complete_namespace(&root, no_leaves, ns_id_from_u64(3)),
+            Err(RangeProofError::MalformedProof(
+                "proven namespace must be greater than the namespace of the rightmost left sibling"
+            ))
+        );
+        // The proof's leaf must have a namespace greater than the one being proven absent
+        for namespace in [6, 7] {
+            assert_eq!(
+                proof.verify_complete_namespace(&root, no_leaves, ns_id_from_u64(namespace)),
+                Err(RangeProofError::MalformedProof(
+                    "provided leaf must have namespace greater than the namespace which is being proven absent"
+                ))
+            );
+        }
+        // Namespaces outside the root's range must be proven absent by an empty proof
+        for namespace in [0, 10] {
+            assert_eq!(
+                proof.verify_complete_namespace(&root, no_leaves, ns_id_from_u64(namespace)),
+                Err(RangeProofError::MalformedProof(
+                    "absence proof for a namespace outside the root's range must be empty"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn test_presence_proof_rejected_for_namespace_outside_root() {
+        let mut tree = tree_from_namespace_ids::<8>(&[1, 2, 3, 4]);
+        let root = tree.root();
+        let (leaves, proof) = tree.get_range_with_proof(0..1);
+
+        assert_eq!(
+            proof.verify_complete_namespace(&root, &leaves, ns_id_from_u64(5)),
+            Err(RangeProofError::TreeDoesNotContainLeaf)
+        );
+    }
+
+    #[test]
+    fn test_proof_with_unordered_sibling_namespaces_is_rejected() {
+        let mut tree = tree_from_namespace_ids::<8>(&[1, 2, 3, 4]);
+        let root = tree.root();
+        let (leaves, mut proof) = tree.get_range_with_proof(0..1);
+        let NamespaceProof::PresenceProof { proof: inner, .. } = &mut proof else {
+            unreachable!();
+        };
+        inner.siblings[0] =
+            NamespacedHash::with_min_and_max_ns(ns_id_from_u64(3), ns_id_from_u64(2));
+
+        assert_eq!(
+            proof.verify_complete_namespace(&root, &leaves, ns_id_from_u64(1)),
+            Err(RangeProofError::MalformedTree)
+        );
+    }
+
+    #[test]
+    fn test_absence_proof_cannot_be_used_as_range_proof() {
+        let mut tree = tree_from_namespace_ids::<8>(&[1, 2, 3, 4, 6, 7, 8, 9]);
+        let root = tree.root();
+        let namespace = ns_id_from_u64(5);
+        let proof = tree.get_namespace_proof(namespace);
+        let no_leaves: &[&[u8]] = &[];
+
+        assert_eq!(
+            proof.verify_range(&root, no_leaves, namespace),
+            Err(RangeProofError::MalformedProof(
+                "Cannot prove that a partial namespace is absent"
+            ))
+        );
+        assert_eq!(
+            proof.narrow_range(no_leaves, no_leaves, namespace),
+            Err(RangeProofError::MalformedProof(
+                "Cannot narrow the range of an absence proof"
+            ))
+        );
+
+        // Converting an absence proof again leaves it untouched
+        let mut converted = proof.clone();
+        converted.convert_to_absence_proof(tree.leaves()[0].hash().clone());
+        assert_eq!(converted, proof);
+    }
+
+    #[test]
+    fn test_namespace_proof_edge_siblings() {
+        let mut tree = tree_with_n_leaves::<8>(8);
+        let leaf_hash = |tree: &DefaultNmt<8>, i: usize| tree.leaves()[i].hash().clone();
+
+        let (_, first) = tree.get_range_with_proof(0..1);
+        assert_eq!(first.rightmost_left_sibling(), None);
+        assert_eq!(first.leftmost_right_sibling(), Some(&leaf_hash(&tree, 1)));
+
+        let (_, last) = tree.get_range_with_proof(7..8);
+        assert_eq!(last.rightmost_left_sibling(), Some(&leaf_hash(&tree, 6)));
+        assert_eq!(last.leftmost_right_sibling(), None);
+
+        let (_, all) = tree.get_range_with_proof(0..8);
+        assert_eq!(all.rightmost_left_sibling(), None);
+        assert_eq!(all.leftmost_right_sibling(), None);
+    }
+
+    #[test]
+    fn test_get_index_with_proof() {
+        let mut tree = tree_with_n_leaves::<8>(5);
+        let root = tree.root();
+        for idx in 0..5 {
+            let (data, proof) = tree.get_index_with_proof(idx);
+            assert_eq!(data, format!("leaf_{idx}").as_bytes());
+            let leaf_hash = tree.leaves()[idx].hash().clone();
+            assert_eq!(
+                tree.check_range_proof(&root, &[leaf_hash], proof.siblings(), idx),
+                Ok(RangeProofType::Complete)
+            );
+        }
+    }
+
+    #[test]
+    fn test_push_leaf_rejects_decreasing_namespace() {
+        let mut tree = tree_from_namespace_ids::<8>(&[1, 3]);
+        assert!(tree.push_leaf(b"leaf", ns_id_from_u64(2)).is_err());
+        assert!(tree.push_leaf(b"leaf", ns_id_from_u64(3)).is_ok());
+        assert_eq!(tree.leaves().len(), 3);
     }
 
     #[test]
@@ -755,6 +869,23 @@ mod tests {
             test_range_proof_narrowing_with_n_leaves::<CELESTIA_NS_ID_SIZE>(x);
             test_range_proof_narrowing_with_n_leaves::<32>(x);
         }
+    }
+
+    #[test]
+    fn test_range_proof_narrowing_is_logarithmic_in_claimed_range() {
+        use crate::simple_merkle::proof::Proof;
+        use crate::TmSha2Hasher;
+
+        // Found by fuzzing: narrowing used to visit every leaf of the claimed range, which
+        // took minutes for a proof claiming 2^32 leaves
+        let proof = Proof::<TmSha2Hasher> {
+            siblings: Vec::new(),
+            range: 0..u32::MAX,
+        };
+        let narrowed = proof
+            .narrow_range_with_hasher(&[], &[], TmSha2Hasher::new())
+            .unwrap();
+        assert!(narrowed.siblings.is_empty());
     }
 
     fn test_completeness_check_impl<const NS_ID_SIZE: usize>() {
@@ -978,11 +1109,9 @@ mod tests {
     fn test_range_completeness_of_max_namespace_when_not_ignored() {
         let max = u64::MAX;
         let namespace = ns_id_from_u64(max);
-        let mut tree = NamespaceMerkleTree::<
-            MemDb<NamespacedHash<8>>,
-            NamespacedSha2Hasher<8>,
-            8,
-        >::with_hasher(NamespacedSha2Hasher::with_ignore_max_ns(false));
+        let mut tree = NamespaceMerkleTree::<NamespacedSha2Hasher<8>, 8>::with_hasher(
+            NamespacedSha2Hasher::with_ignore_max_ns(false),
+        );
         for (i, ns_id) in [1, max, max, max].into_iter().enumerate() {
             let data = format!("leaf_{i}");
             tree.push_leaf(data.as_bytes(), ns_id_from_u64(ns_id))
@@ -1092,17 +1221,47 @@ mod tests {
         );
     }
 
-    #[allow(unused)]
+    #[test]
     fn compilation_test_nmt_is_send() {
         fn is_send<T: Send>(_t: T) {}
 
         is_send(DefaultNmt::<1>::new());
     }
 
-    #[allow(unused)]
+    #[test]
     fn compilation_test_nmt_is_sync() {
         fn is_sync<T: Sync>(_t: T) {}
 
         is_sync(DefaultNmt::<1>::new());
+    }
+
+    #[cfg(feature = "borsh")]
+    #[test]
+    fn test_proofs_borsh_roundtrip() {
+        use crate::simple_merkle::{proof::Proof, tree::MerkleTree};
+        use crate::TmSha2Hasher;
+
+        let mut tree = tree_from_namespace_ids::<8>([1, 2, 2, 4]);
+        let root = tree.root();
+        for namespace in [2, 3] {
+            let namespace = ns_id_from_u64(namespace);
+            let (leaves, proof) = tree.get_namespace_with_proof(namespace);
+            let bytes = borsh::to_vec(&proof).unwrap();
+            let decoded: NamespaceProof<NamespacedSha2Hasher<8>, 8> =
+                borsh::from_slice(&bytes).unwrap();
+            assert_eq!(decoded, proof);
+            decoded
+                .verify_complete_namespace(&root, &leaves, namespace)
+                .unwrap();
+        }
+
+        let mut tree = MerkleTree::<MemDb<[u8; 32]>, TmSha2Hasher>::new();
+        for leaf in [b"a", b"b", b"c"] {
+            tree.push_raw_leaf(leaf);
+        }
+        let proof = tree.build_range_proof(1..3);
+        let decoded: Proof<TmSha2Hasher> =
+            borsh::from_slice(&borsh::to_vec(&proof).unwrap()).unwrap();
+        assert_eq!(decoded, proof);
     }
 }

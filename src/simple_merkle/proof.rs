@@ -1,7 +1,6 @@
 use core::{cmp::Ordering, ops::Range};
 
 use super::{
-    db::NoopDb,
     error::RangeProofError,
     tree::{MerkleHash, MerkleTree},
     utils::compute_num_left_siblings,
@@ -20,6 +19,14 @@ use crate::maybestd::vec::Vec;
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Proof<M: MerkleHash> {
     /// The siblings to be used to build the path to the root.
+    // The derived bound would require the hasher itself to implement borsh
+    #[cfg_attr(
+        feature = "borsh",
+        borsh(bound(
+            serialize = "M::Output: borsh::BorshSerialize",
+            deserialize = "M::Output: borsh::BorshDeserialize"
+        ))
+    )]
     pub siblings: Vec<M::Output>,
     /// The range of indices covered by the proof.
     pub range: Range<u32>,
@@ -48,7 +55,7 @@ where
             return Err(RangeProofError::WrongAmountOfLeavesProvided);
         }
 
-        let tree = MerkleTree::<NoopDb, M>::new();
+        let tree = MerkleTree::<M>::new();
         tree.check_range_proof(
             root,
             leaf_hashes,
@@ -73,7 +80,7 @@ where
             return Err(RangeProofError::WrongAmountOfLeavesProvided);
         }
 
-        let tree = MerkleTree::<NoopDb, M>::with_hasher(hasher);
+        let tree = MerkleTree::<M>::with_hasher(hasher);
         tree.check_range_proof(
             root,
             leaf_hashes,
@@ -119,7 +126,7 @@ where
             .and_then(|i| i.checked_sub(new_leaf_len))
             .ok_or(RangeProofError::TreeTooLarge)?;
 
-        let mut tree = MerkleTree::<NoopDb, M>::with_hasher(hasher);
+        let mut tree = MerkleTree::<M>::with_hasher(hasher);
         tree.narrow_range_proof(
             left_extra_leaves,
             new_start_idx..new_end_idx,

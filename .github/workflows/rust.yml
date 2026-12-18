@@ -185,19 +185,26 @@ jobs:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: "sccache"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Install nightly toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: nightly
           rustflags: -D warnings
+          cache: false
       - name: Run sccache-cache
-        uses: mozilla-actions/sccache-action@v0.0.8
+        uses: mozilla-actions/sccache-action@v0.0.11
       - name: cargo install cargo-fuzz
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
-      - name: Fuzz malformed_proofs
-        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu malformed_proofs -- -max_total_time=25
-      - name: Fuzz namespace_proofs
-        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu namespace_proofs -- -max_total_time=25
+      # Runs every target `cargo fuzz list` reports, so new targets are fuzzed without editing CI
+      - name: Fuzz all targets
+        run: |
+          for target in $(cargo +nightly fuzz list); do
+            echo "::group::$target"
+            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$target" -- -max_total_time=25
+            echo "::endgroup::"
+          done

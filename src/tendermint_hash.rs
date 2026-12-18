@@ -22,6 +22,7 @@ fn inner_hash(left: &[u8], right: &[u8]) -> [u8; 32] {
 }
 
 /// A sha256 hasher, compatible with [Tendermint merkle hash](https://github.com/informalsystems/tendermint-rs/blob/979456c9f33463944f97f7ea3900640e59f7ea6d/tendermint/src/merkle.rs)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TmSha2Hasher;
 
 impl Default for TmSha2Hasher {
@@ -56,13 +57,13 @@ impl MerkleHash for TmSha2Hasher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{MemDb, MerkleTree};
+    use crate::MerkleTree;
     use tendermint::merkle::simple_hash_from_byte_vectors;
     #[test]
     fn test_tm_hash_matches_upstream() {
         let leaves: Vec<&[u8]> = vec![b"leaf_1", b"leaf_2", b"leaf_3", b"leaf_4"];
         let hasher = TmSha2Hasher {};
-        let mut tree: MerkleTree<MemDb<[u8; 32]>, TmSha2Hasher> = MerkleTree::with_hasher(hasher);
+        let mut tree: MerkleTree<TmSha2Hasher> = MerkleTree::with_hasher(hasher);
         leaves.iter().for_each(|leaf| {
             tree.push_raw_leaf(leaf);
         });
